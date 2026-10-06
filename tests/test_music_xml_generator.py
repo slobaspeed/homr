@@ -291,13 +291,10 @@ barline . . . . ."""
         self.assertEqual(sorted(_ties(xml)), ["start", "start", "stop", "stop"])
         self.assertEqual(_slurs(xml), [])
 
-    def test_tie_on_one_notehead_of_a_chord(self) -> None:
-        """The model marks the notehead the curve touches, not the whole chord.
-
-        On real output almost every slurred chord carries the slur on some of
-        its members only, so a tie has to be found for that pitch alone and
-        leave the rest of the chord as it is.
-        """
+    def test_tie_marked_on_one_notehead_ties_the_whole_chord(self) -> None:
+        """The training data puts all slur marks of a chord on its highest note
+        (training_vocabulary._chord_to_str), so a tied chord comes out of the model
+        with the mark on one member only. Every pitch the two chords share is tied."""
         chords = """clef_G2 . . . . upper
 timeSignature/4 . . . . .
 note_4 C4 _ _ _ upper&note_4 E4 _ _ slurStart upper
@@ -306,10 +303,52 @@ barline . . . . ."""
         tokens = read_token_lines(chords.splitlines())
         xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
 
-        self.assertEqual(_ties(xml), ["start", "stop"])
+        self.assertEqual(sorted(_ties(xml)), ["start", "start", "stop", "stop"])
         self.assertEqual(_slurs(xml), [])
-        tied = [n for n in xml.iter("note") if n.find("tie") is not None]
-        self.assertEqual([_pitch(n) for n in tied], ["E", "E"])
+
+    def test_tie_from_a_chord_only_ties_the_pitches_both_chords_have(self) -> None:
+        """A held top note over a changing chord (a suspension): only the shared pitch is tied."""
+        chords = """clef_G2 . . . . upper
+timeSignature/4 . . . . .
+note_4 G4 _ _ slurStart upper&note_4 E4 _ _ _ upper&note_4 C4 _ _ _ upper
+note_4 G4 _ _ slurStop upper&note_4 D4 _ _ _ upper&note_4 B3 _ _ _ upper
+barline . . . . ."""
+        tokens = read_token_lines(chords.splitlines())
+        xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
+
+        tied = sorted(_pitch(n) for n in xml.iter("note") if n.find("tie") is not None)
+        self.assertEqual(tied, ["G", "G"])
+
+    def test_tie_across_a_barline_into_a_bigger_chord_ties_the_shared_pitches(self) -> None:
+        chords = """clef_G2 . . . . upper
+timeSignature/4 . . . . .
+note_2 E4 _ _ slurStart upper&note_2 C4 _ _ _ upper
+barline . . . . .
+note_2 E4 _ _ slurStop upper&note_2 C4 _ _ _ upper&note_2 G3 _ _ _ upper
+barline . . . . ."""
+        tokens = read_token_lines(chords.splitlines())
+        xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
+
+        tied = sorted(_pitch(n) for n in xml.iter("note") if n.find("tie") is not None)
+        self.assertEqual(tied, ["C", "C", "E", "E"])
+
+    def test_chord_slurred_into_a_shorter_copy_in_the_same_bar_only_ties_the_marked_note(
+        self,
+    ) -> None:
+        """Within a bar, a slur to a shorter copy of the chord is mostly phrasing (played again):
+        only the marked note becomes a tie, as before."""
+        chords = """clef_F4 . . . . lower
+timeSignature/4 . . . . .
+note_4 A3 _ _ slurStart lower&note_4 D3 _ _ _ lower
+note_8 A3 _ _ slurStop lower&note_8 D3 _ _ _ lower
+note_8 F3 _ _ _ lower
+note_2 E3 _ _ _ lower
+barline . . . . ."""
+        tokens = read_token_lines(chords.splitlines())
+        xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
+
+        tied = sorted(_pitch(n) for n in xml.iter("note") if n.find("tie") is not None)
+        self.assertEqual(tied, ["A", "A"])
 
     def test_slur_from_a_chord_to_a_different_pitch_stays_a_slur(self) -> None:
         chords = """clef_G2 . . . . upper

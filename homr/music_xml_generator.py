@@ -474,16 +474,16 @@ def convert_ties(part: ET.Element) -> None:
     pass is enough: the last event seen in a voice is by definition the
     predecessor of the next one in it.
     """
-    previous: dict[tuple[str, str], list[ET.Element]] = {}
+    previous: dict[tuple[str, str], tuple[list[ET.Element], ET.Element]] = {}
     for measure in part.findall("measure"):
         for event in group_into_events(measure):
             first = event[0]
             key = (first.findtext("staff", "1"), first.findtext("voice", "1"))
             before = previous.get(key)
-            previous[key] = event
+            previous[key] = (event, measure)
             if before is None:
                 continue
-            tie_event(before, event)
+            tie_event(before[0], event, crosses_barline=before[1] is not measure)
 
 
 def group_into_events(measure: ET.Element) -> list[list[ET.Element]]:
@@ -503,15 +503,20 @@ def group_into_events(measure: ET.Element) -> list[list[ET.Element]]:
     return events
 
 
-def tie_event(before: list[ET.Element], after: list[ET.Element]) -> None:
+def tie_event(
+    before: list[ET.Element], after: list[ET.Element], crosses_barline: bool = False
+) -> None:
     """Convert every slur between two adjacent events that is really a tie.
 
-    Matched by pitch, and led by the slurs: the model marks the notehead the
-    curve touches, which on a chord is one member and not the whole thing -
-    of the chords carrying a slur on my test material, 25 of 26 had it on
-    some members only. So each slurred note looks for its own pitch in the
-    next event rather than the chord being taken as a whole.
+    Matched by pitch, and led by the slurs: each slurred note looks for its own
+    pitch in the next event. A chord carries its slur marks on one member only,
+    because the training data puts all marks of a chord on its highest note
+    (training_vocabulary._chord_to_str), so a tied chord arrives with one tie.
+    The rest of the chord is tied too when the tie crosses a barline, or when the
+    next chord is the same chord and not shorter. Within a bar, a slur to a
+    different or shorter chord is mostly phrasing, so only the marked note is tied.
     """
+    tied = False
     for start_note in before:
         begins = get_slur(start_note, "start")
         if begins is None:
@@ -531,7 +536,41 @@ def tie_event(before: list[ET.Element], after: list[ET.Element]) -> None:
             end_notation.remove(end_slur)
             add_tie(start_note, "start", begin_notation)
             add_tie(stop_note, "stop", end_notation)
+            tied = True
             break
+    if tied and (crosses_barline or _is_held_chord(before, after)):
+        _tie_shared_pitches(before, after)
+
+
+def _is_held_chord(before: list[ET.Element], after: list[ET.Element]) -> bool:
+    def pitches(event: list[ET.Element]) -> list[str]:
+        return sorted(p for p in (get_note_pitch(n) for n in event) if p is not None)
+
+    def length(event: list[ET.Element]) -> int:
+        return max(int(n.findtext("duration", "0")) for n in event)
+
+    return pitches(before) == pitches(after) and length(after) >= length(before)
+
+
+def _tie_shared_pitches(before: list[ET.Element], after: list[ET.Element]) -> None:
+    for start_note in before:
+        pitch = get_note_pitch(start_note)
+        if pitch is None or _has_tie(start_note, "start"):
+            continue
+        for stop_note in after:
+            if get_note_pitch(stop_note) == pitch and not _has_tie(stop_note, "stop"):
+                add_tie(start_note, "start", _notations(start_note))
+                add_tie(stop_note, "stop", _notations(stop_note))
+                break
+
+
+def _has_tie(note: ET.Element, tie_type: str) -> bool:
+    return any(tie.get("type") == tie_type for tie in note.findall("tie"))
+
+
+def _notations(note: ET.Element) -> ET.Element:
+    notations = note.find("notations")
+    return notations if notations is not None else ET.SubElement(note, "notations")
 
 
 def build_clef(model_clef: EncodedSymbol, attributes: ET.Element) -> None:
