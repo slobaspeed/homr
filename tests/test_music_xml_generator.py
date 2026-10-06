@@ -555,6 +555,42 @@ barline . . . . ."""
         self.assertEqual(by_pitch["F5"], 2.0)
         self.assertEqual(by_pitch["G2"], 2.0)
 
+    def test_grace_note_without_a_pitch_is_left_out(self) -> None:
+        """
+        The transformer sometimes gives a grace note no pitch (#179). It can't be written as a
+        note, and as a rest it has no duration, which used to fail an assertion and lose the
+        whole page. A grace note takes no time, so leaving it out changes nothing else.
+        """
+        pitchless_grace = """clef_G2 _ _ _ _ upper&clef_F4 _ _ _ _ lower
+keySignature_0 . . . . .
+timeSignature/4 . . . . .
+note_4 C5 _ _ _ upper&note_2 C3 _ _ _ lower
+note_8G . . _ slurStart .
+note_4 E5 _ _ _ upper
+note_2 F5 _ _ _ upper&note_2 G2 _ _ _ lower
+barline . . . . ."""
+        tokens = read_token_lines(pitchless_grace.splitlines())
+        xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
+        onsets = {name: onset for _, name, onset in _onsets(xml)}
+        self.assertEqual(onsets, {"C5": 0.0, "C3": 0.0, "E5": 1.0, "F5": 2.0, "G2": 2.0})
+        self.assertEqual(len(list(xml.iter("note"))), 5)
+
+    def test_grace_note_without_a_pitch_in_a_chord_is_left_out(self) -> None:
+        pitchless_grace_in_chord = """clef_G2 _ _ _ _ upper&clef_F4 _ _ _ _ lower
+keySignature_0 . . . . .
+timeSignature/4 . . . . .
+note_4 C5 _ _ _ upper&note_8G . . _ . .&note_4 C3 _ _ _ lower
+note_4 D5 _ _ _ upper&note_4 D3 _ _ _ lower
+note_2 E5 _ _ _ upper&note_2 E3 _ _ _ lower
+barline . . . . ."""
+        tokens = read_token_lines(pitchless_grace_in_chord.splitlines())
+        xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
+        onsets = sorted(_onsets(xml), key=lambda o: (o[2], o[1]))
+        self.assertEqual(
+            [(name, onset) for _, name, onset in onsets],
+            [("C3", 0.0), ("C5", 0.0), ("D3", 1.0), ("D5", 1.0), ("E3", 2.0), ("E5", 2.0)],
+        )
+
     def test_image_position_is_written_as_comment(self) -> None:
         tokens = read_token_lines("""clef_G2 . . . . upper
 note_4 E4 _ _ _ upper

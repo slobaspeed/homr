@@ -936,7 +936,23 @@ def split_mixed_chords(groups: list[SymbolChord]) -> list[SymbolChord]:
 
 
 def group_into_chords(voice: list[EncodedSymbol]) -> list[SymbolChord]:
-    return [SymbolChord(s) for s in sort_token_chords(voice)]
+    chords = [
+        [s for s in chord if not _is_grace_note_without_pitch(s)]
+        for chord in sort_token_chords(voice)
+    ]
+    return [SymbolChord(chord) for chord in chords if chord]
+
+
+def _is_grace_note_without_pitch(symbol: EncodedSymbol) -> bool:
+    """
+    The transformer sometimes gives a grace note no pitch (#179). It can't be written as a
+    note, and a grace note takes no time, so it's left out.
+    """
+    return (
+        symbol.rhythm.startswith("note")
+        and "G" in symbol.rhythm
+        and symbol.pitch in (empty, nonote)
+    )
 
 
 class TupletParser:
