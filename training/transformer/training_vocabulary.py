@@ -80,10 +80,26 @@ def _chord_to_str(chord: list[EncodedSymbol]) -> str:
     upper_artics = set()
     lower_artics = set()
 
+    def _is_tied_chord(lower: bool) -> bool:
+        """Every note of the chord on this staff carries the same slur mark: a tied chord, where
+        each note has its own tie. Its notes keep their marks, as otherwise only one tie of the
+        chord would be left."""
+        notes = [
+            s
+            for s in sorted_chord
+            if s.rhythm.startswith("note") and is_lower_position(s.position) == lower
+        ]
+        marks = {s.slur for s in notes}
+        return len(notes) > 1 and len(marks) == 1 and not marks & {empty, nonote}
+
+    keeps_its_slurs = {lower: _is_tied_chord(lower) for lower in (False, True)}
+
     annotation_resorted: list[EncodedSymbol] = []
     for symbol in sorted_chord:
         artic_stripped, symbol_stripped = symbol.strip_articulations([], remove_all=True)
-        slur_stripped, symbol_stripped = symbol_stripped.strip_slurs([], remove_all=True)
+        slur_stripped: list[str] = []
+        if not keeps_its_slurs[is_lower_position(symbol.position)]:
+            slur_stripped, symbol_stripped = symbol_stripped.strip_slurs([], remove_all=True)
         for articulation in artic_stripped:
             if is_lower_position(symbol.position):
                 lower_artics.add(articulation)

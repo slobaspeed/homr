@@ -36,6 +36,50 @@ class TestTrainingVocabulary(unittest.TestCase):
         )
         self.assertEqual(result, expected)
 
+    def test_tied_chord_keeps_a_tie_on_every_note(self) -> None:
+        """Every note of a tied chord has its own tie, so every note keeps its mark."""
+        chord = [
+            EncodedSymbol("note_2", "C5", "_", "_", "slurStart", "upper"),
+            EncodedSymbol("chord"),
+            EncodedSymbol("note_2", "E5", "_", "_", "slurStart", "upper"),
+            EncodedSymbol("chord"),
+            EncodedSymbol("note_2", "G5", "_", "_", "slurStart", "upper"),
+        ]
+        self.assertEqual(
+            token_lines_to_str(chord),
+            "note_2 G5 _ _ slurStart upper&note_2 E5 _ _ slurStart upper"
+            "&note_2 C5 _ _ slurStart upper",
+        )
+
+    def test_slur_on_one_note_of_a_chord_goes_to_its_highest_note(self) -> None:
+        chord = [
+            EncodedSymbol("note_2", "C5", "_", "_", "slurStart", "upper"),
+            EncodedSymbol("chord"),
+            EncodedSymbol("note_2", "E5", "_", "_", "_", "upper"),
+            EncodedSymbol("chord"),
+            EncodedSymbol("note_2", "G5", "_", "_", "_", "upper"),
+        ]
+        self.assertEqual(
+            token_lines_to_str(chord),
+            "note_2 G5 _ _ slurStart upper&note_2 E5 _ _ _ upper&note_2 C5 _ _ _ upper",
+        )
+
+    def test_tied_chord_in_one_hand_leaves_the_other_hand_alone(self) -> None:
+        chord = [
+            EncodedSymbol("note_2", "E5", "_", "_", "slurStop", "upper"),
+            EncodedSymbol("chord"),
+            EncodedSymbol("note_2", "C5", "_", "_", "slurStop", "upper"),
+            EncodedSymbol("chord"),
+            EncodedSymbol("note_2", "C3", "_", "_", "slurStart", "lower"),
+            EncodedSymbol("chord"),
+            EncodedSymbol("note_2", "G3", "_", "_", "_", "lower"),
+        ]
+        self.assertEqual(
+            token_lines_to_str(chord),
+            "note_2 E5 _ _ slurStop upper&note_2 C5 _ _ slurStop upper"
+            "&note_2 G3 _ _ slurStart lower&note_2 C3 _ _ _ lower",
+        )
+
     def test_clef_anchor_coverage(self) -> None:
         # Clefs that don't represent pitch by vertical staff position (e.g. tablature)
         # have no meaningful diatonic anchor and are intentionally excluded from
