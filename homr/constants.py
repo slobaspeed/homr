@@ -95,3 +95,10 @@ brace_core_width_ratio = 0.5
 # (barline connectors, real braces) observed across smb/polish-scores/testdata was >=5px -
 # exactly the dilation kernel's own width.
 min_width_for_brace_dot_candidate = 5
+
+# A photo of a page lying on a table is easily saved turned by 90°. Segmentation then finds
+# hardly any noteheads: a full page has hundreds (at least 260 on 33 upright phone photos and 8
+# clean pages), the same pages turned by 90° at most 76. Below this, homr also reads the page
+# turned both ways and keeps the orientation with the most clefs, which are only recognized
+# upright.
+min_noteheads_before_trying_turned_page = 100

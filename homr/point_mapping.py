@@ -41,6 +41,27 @@ def undo_resize(shape_before: tuple[int, ...], shape_after: tuple[int, ...]) -> 
     return mapping
 
 
+def undo_rotate(shape_before: tuple[int, ...], quarter_turns: int) -> PointMapping:
+    """
+    Inverse of np.rot90(image, quarter_turns), which turns counter-clockwise.
+    shape_before is the numpy shape (height, width, ...) before turning.
+    """
+    height, width = shape_before[:2]
+    turns = quarter_turns % 4
+
+    def mapping(point: Point) -> Point:
+        x, y = point
+        if turns == 1:
+            return width - y, x
+        if turns == 2:  # noqa: PLR2004
+            return width - x, height - y
+        if turns == 3:  # noqa: PLR2004
+            return y, height - x
+        return x, y
+
+    return mapping
+
+
 def chain(*mappings: PointMapping) -> PointMapping:
     """
     Applies the mappings in the given order, so list the inverse of the last

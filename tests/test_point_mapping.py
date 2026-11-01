@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from homr.point_mapping import chain, undo_crop, undo_resize
+from homr.point_mapping import chain, undo_crop, undo_resize, undo_rotate
 from homr.staff_dewarping import PiecewiseAffineTransform
 
 
@@ -12,6 +12,16 @@ class TestPointMapping(unittest.TestCase):
         to_input = chain(undo_resize((200, 400), (100, 800)), undo_crop(100, 50))
 
         self.assertEqual(to_input((80.0, 30.0)), (140.0, 110.0))
+
+    def test_undo_rotate_finds_the_pixel_in_the_image_before_turning(self) -> None:
+        image = np.zeros((30, 50))  # height x width
+        image[7, 12] = 1  # x 12, y 7
+        for quarter_turns in range(4):
+            turned = np.rot90(image, quarter_turns)
+            y, x = np.argwhere(turned == 1)[0]
+            # Pixel centers, so the mapping is exact
+            back = undo_rotate(image.shape, quarter_turns)((x + 0.5, y + 0.5))
+            self.assertEqual((back[0] - 0.5, back[1] - 0.5), (12.0, 7.0))
 
     def test_inverse_transform_point_undoes_transform_point(self) -> None:
         src = np.array(
